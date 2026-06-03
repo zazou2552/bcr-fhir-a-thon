@@ -1,0 +1,473 @@
+### BCR Async Validation — Full End-to-End Flow
+###
+### How to use:
+###   - Set @baseUrl below to your running server (default: http://localhost:8080/fhir)
+###   - Run steps in order; capture IDs from responses and update the @variables below.
+###   - In JetBrains HTTP Client or VS Code REST Client, use Ctrl+Alt+R (JB) or "Send Request" (VSC).
+###
+### Flow summary:
+###   1.  Create BCRRegistrationTask (hospital, status=ready)
+###   2.  Submit first attempt: partial QR + ValidationTask (server auto-sets RegistrationTask=in-progress)
+###   3.  Confirm RegistrationTask is now in-progress
+###   4.  BCR marks first ValidationTask as failed (topography missing)
+###   5.  Hospital checks first ValidationTask — sees errors
+###   6.  Hospital resubmits: corrected QR + new ValidationTask with final intent
+###   7.  BCR marks second ValidationTask as complete
+###   8.  BCR closes the RegistrationTask
+###   9.  Hospital confirms RegistrationTask is completed
+###   10. List all ValidationTasks for this registration (audit trail)
+###
+### Note: referential integrity on write is disabled (enforce_referential_integrity_on_write=false),
+### so Patient, Condition and Organization references in Task resources do not need to
+### exist on the server upfront.
+
+@baseUrl = http://localhost:8080/fhir
+@contentTypeFhirJson = Content-Type: application/fhir+json
+@contentTypeJson = Content-Type: application/json
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Update these after running each step:
+# ─────────────────────────────────────────────────────────────────────────────
+@registrationTaskId = <registration task id from step 1>
+@validationTaskId1  = <validation task id from step 2>
+@validationTaskId2  = <validation task id from step 6>
+
+
+###############################################################################
+### Step 1 — Hospital creates BCRRegistrationTask (status=ready)
+###############################################################################
+
+# @name createRegistrationTask
+POST {{baseUrl}}/Task
+Content-Type: application/fhir+json
+
+{
+  "resourceType": "Task",
+  "meta": {
+    "profile": [
+      "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/StructureDefinition/bcr-registration-task"
+    ]
+  },
+  "status": "ready",
+  "intent": "order",
+  "code": {
+    "coding": [
+      {
+        "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-code",
+        "code": "register-cancer-case",
+        "display": "Register cancer case"
+      }
+    ]
+  },
+  "focus": {
+    "reference": "Condition/ExampleBCRCancerCondition",
+    "display": "Malignant tumor of breast"
+  },
+  "for": {
+    "reference": "Patient/BCRExamplePatient",
+    "display": "Example Patient"
+  },
+  "authoredOn": "2026-05-19T08:00:00+02:00",
+  "requester": {
+    "reference": "Organization/BCRExampleRegistry",
+    "display": "Belgian Cancer Registry"
+  },
+  "owner": {
+    "reference": "Organization/BCRExampleHospital",
+    "display": "Example Oncology Hospital"
+  },
+  "restriction": {
+    "period": {
+      "start": "2026-05-19",
+      "end": "2027-05-19"
+    }
+  }
+}
+
+### Expected response: 201 Created
+### Capture: registrationTaskId = <id from Location header or resource.id>
+
+
+###############################################################################
+### Step 2 — Hospital submits first attempt: partial QR + ValidationTask
+###          Replace {{registrationTaskId}} with the actual id from step 1.
+###          Server auto-advances RegistrationTask: ready → in-progress
+###############################################################################
+
+# @name submitFirstAttempt
+POST {{baseUrl}}/
+Content-Type: application/fhir+json
+
+{
+  "resourceType": "Bundle",
+  "type": "transaction",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:qr-attempt-1",
+      "resource": {
+        "resourceType": "QuestionnaireResponse",
+        "status": "in-progress",
+        "questionnaire": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/Questionnaire/ExampleBCRDummyQuestionnaire",
+        "subject": {
+          "reference": "Patient/BCRExamplePatient",
+          "display": "Example Patient"
+        },
+        "authored": "2026-05-20T10:00:00+02:00",
+        "item": [
+          {
+            "linkId": "tumour",
+            "text": "Tumour identification & staging",
+            "item": [
+              {
+                "linkId": "tumour.incidenceDate",
+                "answer": [{ "valueDate": "2025-09-14" }]
+              },
+              {
+                "linkId": "tumour.histologyBehaviour",
+                "answer": [
+                  {
+                    "valueCoding": {
+                      "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-behaviour",
+                      "code": "3",
+                      "display": "Malignant, primary"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "request": { "method": "POST", "url": "QuestionnaireResponse" }
+    },
+    {
+      "fullUrl": "urn:uuid:vt-attempt-1",
+      "resource": {
+        "resourceType": "Task",
+        "meta": {
+          "profile": [
+            "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/StructureDefinition/bcr-validation-task"
+          ]
+        },
+        "partOf": [
+          { "reference": "Task/{{registrationTaskId}}" }
+        ],
+        "status": "requested",
+        "intent": "order",
+        "code": {
+          "coding": [
+            {
+              "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-code",
+              "code": "validate-submission",
+              "display": "Validate submission"
+            }
+          ]
+        },
+        "focus": { "reference": "urn:uuid:qr-attempt-1" },
+        "for": {
+          "reference": "Patient/BCRExamplePatient",
+          "display": "Example Patient"
+        },
+        "authoredOn": "2026-05-20T10:00:00+02:00",
+        "requester": {
+          "reference": "Organization/BCRExampleHospital",
+          "display": "Example Oncology Hospital"
+        },
+        "owner": {
+          "reference": "Organization/BCRExampleValidationService",
+          "display": "BCR FHIR Validation Service"
+        },
+        "input": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-io",
+                  "code": "questionnaire-response"
+                }
+              ]
+            },
+            "valueReference": { "reference": "urn:uuid:qr-attempt-1" }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-io",
+                  "code": "submission-intent"
+                }
+              ]
+            },
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-submission-intent",
+                  "code": "partial",
+                  "display": "Partial submission"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "request": { "method": "POST", "url": "Task" }
+    }
+  ]
+}
+
+### Expected response: 200 OK (Bundle of transaction-response entries)
+### Capture: validationTaskId1 = id of the Task entry in the response bundle
+
+
+###############################################################################
+### Step 3 — Confirm RegistrationTask is now in-progress
+###############################################################################
+
+GET {{baseUrl}}/Task/{{registrationTaskId}}
+
+### Expected: status = "in-progress"
+
+
+###############################################################################
+### Step 4 — BCR marks first ValidationTask as FAILED (topography missing)
+###############################################################################
+
+# @name failFirstAttempt
+POST http://localhost:8080/bcr/validation/{{validationTaskId1}}/fail
+Content-Type: application/json
+
+[
+  {
+    "linkId": "tumour.primaryTumourLocation",
+    "message": "Primary tumour location (topography) is required but missing"
+  },
+  {
+    "linkId": "tumour.morphology",
+    "message": "Tumour morphology code is missing"
+  }
+]
+
+### Expected response: 200 OK, Task with status="failed" and output containing OperationOutcome reference
+
+
+###############################################################################
+### Step 5 — Hospital polls first ValidationTask — sees failed status + errors
+###############################################################################
+
+GET {{baseUrl}}/Task/{{validationTaskId1}}
+
+### Expected: status="failed", statusReason.coding[0].code="validation-failed"
+### output[0].valueReference → OperationOutcome with the two error issues
+
+### Fetch the linked OperationOutcome (replace <oo-id> with id from output above):
+GET {{baseUrl}}/OperationOutcome/2785
+
+
+###############################################################################
+### Step 6 — Hospital corrects and resubmits with FINAL intent
+###          (new QR with topography + morphology filled in)
+###############################################################################
+
+# @name submitSecondAttempt
+POST {{baseUrl}}/
+Content-Type: application/fhir+json
+
+{
+  "resourceType": "Bundle",
+  "type": "transaction",
+  "entry": [
+    {
+      "fullUrl": "urn:uuid:qr-attempt-2",
+      "resource": {
+        "resourceType": "QuestionnaireResponse",
+        "status": "completed",
+        "questionnaire": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/Questionnaire/ExampleBCRDummyQuestionnaire",
+        "subject": {
+          "reference": "Patient/BCRExamplePatient",
+          "display": "Example Patient"
+        },
+        "authored": "2026-05-21T09:00:00+02:00",
+        "item": [
+          {
+            "linkId": "tumour",
+            "text": "Tumour identification & staging",
+            "item": [
+              {
+                "linkId": "tumour.incidenceDate",
+                "answer": [{ "valueDate": "2025-09-14" }]
+              },
+              {
+                "linkId": "tumour.histologyBehaviour",
+                "answer": [
+                  {
+                    "valueCoding": {
+                      "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-behaviour",
+                      "code": "3",
+                      "display": "Malignant, primary"
+                    }
+                  }
+                ]
+              },
+              {
+                "linkId": "tumour.primaryTumourLocation",
+                "answer": [
+                  {
+                    "valueCoding": {
+                      "system": "http://terminology.hl7.org/CodeSystem/icd-o-3",
+                      "code": "C50.9",
+                      "display": "Breast, NOS"
+                    }
+                  }
+                ]
+              },
+              {
+                "linkId": "tumour.morphology",
+                "answer": [
+                  {
+                    "valueCoding": {
+                      "system": "http://terminology.hl7.org/CodeSystem/icd-o-3",
+                      "code": "8500",
+                      "display": "Infiltrating duct carcinoma, NOS"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "request": { "method": "POST", "url": "QuestionnaireResponse" }
+    },
+    {
+      "fullUrl": "urn:uuid:vt-attempt-2",
+      "resource": {
+        "resourceType": "Task",
+        "meta": {
+          "profile": [
+            "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/StructureDefinition/bcr-validation-task"
+          ]
+        },
+        "partOf": [
+          { "reference": "Task/{{registrationTaskId}}" }
+        ],
+        "status": "requested",
+        "intent": "order",
+        "code": {
+          "coding": [
+            {
+              "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-code",
+              "code": "validate-submission",
+              "display": "Validate submission"
+            }
+          ]
+        },
+        "focus": { "reference": "urn:uuid:qr-attempt-2" },
+        "for": {
+          "reference": "Patient/BCRExamplePatient",
+          "display": "Example Patient"
+        },
+        "authoredOn": "2026-05-21T09:00:00+02:00",
+        "requester": {
+          "reference": "Organization/BCRExampleHospital",
+          "display": "Example Oncology Hospital"
+        },
+        "owner": {
+          "reference": "Organization/BCRExampleValidationService",
+          "display": "BCR FHIR Validation Service"
+        },
+        "input": [
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-io",
+                  "code": "questionnaire-response"
+                }
+              ]
+            },
+            "valueReference": { "reference": "urn:uuid:qr-attempt-2" }
+          },
+          {
+            "type": {
+              "coding": [
+                {
+                  "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-io",
+                  "code": "submission-intent"
+                }
+              ]
+            },
+            "valueCodeableConcept": {
+              "coding": [
+                {
+                  "system": "https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-submission-intent",
+                  "code": "final",
+                  "display": "Final submission"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "request": { "method": "POST", "url": "Task" }
+    }
+  ]
+}
+
+### Expected response: 200 OK (Bundle of transaction-response entries)
+### Capture: validationTaskId2 = id of the second Task entry in the response bundle
+
+
+###############################################################################
+### Step 7 — BCR marks second ValidationTask as COMPLETE
+###############################################################################
+
+# @name completeSecondAttempt
+POST http://localhost:8080/bcr/validation/{{validationTaskId2}}/complete
+
+### Expected response: 200 OK, Task with status="completed" and informational OperationOutcome
+
+
+###############################################################################
+### Step 8 — BCR closes the RegistrationTask
+###          Guards: last VT completed + intent=final
+###############################################################################
+
+# @name completeRegistration
+POST http://localhost:8080/bcr/registration/{{registrationTaskId}}/complete
+
+### Expected response: 200 OK, RegistrationTask with status="completed"
+
+
+###############################################################################
+### Step 9 — Hospital confirms RegistrationTask is completed
+###############################################################################
+
+GET {{baseUrl}}/Task/{{registrationTaskId}}
+
+### Expected: status="completed"
+
+
+###############################################################################
+### Step 10 — List all ValidationTasks for this registration (audit trail)
+###           Shows both attempt-1 (failed) and attempt-2 (completed)
+###############################################################################
+
+GET {{baseUrl}}/Task?part-of=Task/{{registrationTaskId}}
+
+### Expected: 2 entries — attempt-1 (failed) and attempt-2 (completed)
+
+
+###############################################################################
+### Bonus: Guard tests — these should return 422
+###############################################################################
+
+### 422 — Cannot complete registration when last VT is still in-progress
+### (run before step 7 to test the guard)
+# POST http://localhost:8080/bcr/registration/{{registrationTaskId}}/complete
+
+### 422 — Cannot fail a task that is already terminal
+### (run after step 4 to verify idempotency protection)
+# POST http://localhost:8080/bcr/validation/{{validationTaskId1}}/fail
+# Content-Type: application/json
+#
+# [{"linkId": "foo", "message": "should be rejected"}]

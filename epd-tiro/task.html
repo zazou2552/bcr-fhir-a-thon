@@ -108,6 +108,12 @@
     .issues-panel.success h2 {
       color: #2e7d32;
     }
+    .issues-panel.error {
+      border-left: 4px solid #c62828;
+    }
+    .issues-panel.error h2 {
+      color: #c62828;
+    }
     .issue .message {
       font-size: 0.9rem;
       margin-top: 0.25rem;
@@ -228,8 +234,12 @@
   <div id="debug-container" class="debug-container">
     <div class="debug-grid">
       <div class="debug-panel">
-        <h3>Task</h3>
+        <h3>Registration Task</h3>
         <pre id="debug-task"></pre>
+      </div>
+      <div class="debug-panel">
+        <h3>Validation Task</h3>
+        <pre id="debug-validation-task"></pre>
       </div>
       <div class="debug-panel">
         <h3>QuestionnaireResponse</h3>
@@ -246,13 +256,23 @@
     import {
       getTask,
       updateTask,
-      getBusinessStatus,
-      setBusinessStatus,
       getQuestionnaireResponse,
-      getOperationOutcome,
       saveQuestionnaireResponse,
-      search
+      submitForValidation,
+      getLatestValidationResult
     } from './store.js';
+
+    // Local storage helpers for QR persistence
+    const LOCAL_QR_KEY = (taskId) => `epd-tiro-qr-${taskId}`;
+
+    function saveQRLocally(taskId, qr) {
+      localStorage.setItem(LOCAL_QR_KEY(taskId), JSON.stringify(qr));
+    }
+
+    function loadQRLocally(taskId) {
+      const stored = localStorage.getItem(LOCAL_QR_KEY(taskId));
+      return stored ? JSON.parse(stored) : null;
+    }
 
     // Syntax highlighting for JSON
     function syntaxHighlight(obj) {
@@ -275,13 +295,6 @@
       });
     }
 
-    function updateDebugPanels() {
-      const currentTask = getTask(taskId);
-      document.getElementById('debug-task').innerHTML = syntaxHighlight(currentTask);
-      document.getElementById('debug-response').innerHTML = syntaxHighlight(getQuestionnaireResponse(currentTask));
-      document.getElementById('debug-outcome').innerHTML = syntaxHighlight(getOperationOutcome(currentTask));
-    }
-
     // Get task ID and readonly flag from URL
     const params = new URLSearchParams(window.location.search);
     const taskId = params.get('id');
@@ -292,63 +305,107 @@
       window.location.href = 'index.html';
     }
 
-    let task = getTask(taskId);
+    let task = null;
     let formFiller = null;
 
-    if (!task) {
-      alert('Task not found');
-      window.location.href = 'index.html';
+    async function updateDebugPanels() {
+      const currentTask = await getTask(taskId);
+      const validationResult = await getLatestValidationResult(taskId);
+      const qr = await getQuestionnaireResponse(currentTask);
+      document.getElementById('debug-task').innerHTML = syntaxHighlight(currentTask);
+      document.getElementById('debug-validation-task').innerHTML = syntaxHighlight(validationResult?.task || 'No validation task yet');
+      document.getElementById('debug-response').innerHTML = syntaxHighlight(qr);
+      document.getElementById('debug-outcome').innerHTML = syntaxHighlight(validationResult?.outcome);
     }
 
-    // Update header
-    const businessStatus = getBusinessStatus(task);
-    document.getElementById('task-title').textContent = task.description || 'Registry Task';
-    const badge = document.getElementById('status-badge');
-    badge.textContent = businessStatus || task.status;
-    badge.className = `badge ${businessStatus || task.status}`;
-
-    // Show validation outcome panel
-    const operationOutcome = getOperationOutcome(task);
-    const isValidated = businessStatus === 'validated';
-    const isValidationFailed = businessStatus === 'validation-failed';
-
-    if (operationOutcome?.issue?.length && (isValidated || isValidationFailed)) {
-      const issuesPanel = document.getElementById('issues-panel');
-      issuesPanel.classList.remove('hidden');
-
-      // Style panel based on validation result
-      if (isValidated) {
-        issuesPanel.classList.add('success');
-        document.querySelector('#issues-panel h2').textContent = '✓ Validation Successful';
+    // Main initialization
+    async function init() {
+      try {
+        task = await getTask(taskId);
+      } catch (err) {
+        document.getElementById('form-container').innerHTML =
+          `<p style="color: red;">Failed to load task: ${err.message}</p>`;
+        return;
       }
 
-      const issuesList = document.getElementById('issues-list');
-      issuesList.innerHTML = operationOutcome.issue.map(issue => {
-        const field = issue.expression?.[0]?.match(/linkId='([^']+)'/)?.[1] || '';
-        let severityClass = 'warning';
-        if (issue.severity === 'error') severityClass = 'error';
-        else if (issue.severity === 'information') severityClass = 'information';
+      if (!task) {
+        alert('Task not found');
+        window.location.href = 'index.html';
+        return;
+      }
 
-        return `
-          <div class="issue ${severityClass}">
-            <div class="severity">${issue.severity}</div>
-            <div class="message">${issue.details?.text || issue.diagnostics || 'Validation message'}</div>
-            ${field ? `<div class="field">Field: ${field}</div>` : ''}
-          </div>
-        `;
-      }).join('');
-    }
+      // Update header
+      document.getElementById('task-title').textContent = task.description || 'Registry Task';
+      const badge = document.getElementById('status-badge');
+      badge.textContent = task.status;
+      badge.className = `badge ${task.status}`;
 
-    // Get questionnaire URL from task input
-    const questionnaireInput = task.input?.find(i =>
-      i.type?.coding?.some(c => c.code === 'questionnaire')
-    );
-    const questionnaireUrl = questionnaireInput?.valueCanonical;
+      // Get latest validation result from validation task
+      const validationResult = await getLatestValidationResult(task.id);
+      const latestValidationTask = validationResult?.task;
+      const operationOutcome = validationResult?.outcome;
+      console.log('Validation task:', latestValidationTask?.status, 'Outcome:', operationOutcome);
 
-    if (!questionnaireUrl) {
-      document.getElementById('form-container').innerHTML =
-        '<p style="color: red;">No questionnaire found in task input</p>';
-    } else {
+      // Determine validation state from validation task
+      const isValidated = latestValidationTask?.status === 'completed';
+      const isValidationFailed = latestValidationTask?.status === 'failed';
+      const isValidationPending = latestValidationTask?.status === 'requested' || latestValidationTask?.status === 'in-progress';
+
+      // Show issues panel for completed or failed validation
+      if (isValidated || isValidationFailed) {
+        const issuesPanel = document.getElementById('issues-panel');
+        issuesPanel.classList.remove('hidden');
+        const issuesList = document.getElementById('issues-list');
+        const panelHeader = document.querySelector('#issues-panel h2');
+
+        if (isValidationFailed) {
+          issuesPanel.classList.add('error');
+          panelHeader.innerHTML = '❌ Validation Failed';
+          panelHeader.style.color = '#c62828';
+        } else if (isValidated) {
+          issuesPanel.classList.add('success');
+          panelHeader.innerHTML = '✓ Validation Successful';
+        }
+
+        if (operationOutcome?.issue?.length) {
+          issuesList.innerHTML = operationOutcome.issue.map(issue => {
+            const field = issue.expression?.[0]?.match(/linkId='([^']+)'/)?.[1] || '';
+            let severityClass = 'warning';
+            if (issue.severity === 'error' || issue.severity === 'fatal') severityClass = 'error';
+            else if (issue.severity === 'information') severityClass = 'information';
+
+            return `
+              <div class="issue ${severityClass}">
+                <div class="severity">${issue.severity}</div>
+                <div class="message">${issue.details?.text || issue.diagnostics || 'Validation message'}</div>
+                ${field ? `<div class="field">Field: ${field}</div>` : ''}
+              </div>
+            `;
+          }).join('');
+        } else {
+          issuesList.innerHTML = `<div class="issue information">
+            <div class="message">${isValidationFailed ? 'No details available' : 'No issues found'}</div>
+          </div>`;
+        }
+      } else if (isValidationPending) {
+        const issuesPanel = document.getElementById('issues-panel');
+        issuesPanel.classList.remove('hidden');
+        document.querySelector('#issues-panel h2').innerHTML = '⏳ Validation in Progress';
+        document.getElementById('issues-list').innerHTML = '<div class="issue information"><div class="message">Waiting for BCR validation...</div></div>';
+      }
+
+      // Get questionnaire URL from task input
+      const questionnaireInput = task.input?.find(i =>
+        i.type?.coding?.some(c => c.code === 'questionnaire')
+      );
+      const questionnaireUrl = questionnaireInput?.valueCanonical;
+
+      if (!questionnaireUrl) {
+        document.getElementById('form-container').innerHTML =
+          '<p style="color: red;">No questionnaire found in task input</p>';
+        return;
+      }
+
       // Fetch questionnaire and render
       try {
         const response = await fetch(questionnaireUrl, {
@@ -357,12 +414,14 @@
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const questionnaire = await response.json();
 
-        // Get existing response if any
-        const existingResponse = getQuestionnaireResponse(task);
+        // Get existing response: local first, then server
+        const localResponse = loadQRLocally(task.id);
+        const serverResponse = await getQuestionnaireResponse(task);
+        const existingResponse = localResponse || serverResponse;
+        console.log('Using response from:', localResponse ? 'localStorage' : (serverResponse ? 'server' : 'none'));
 
         // Render form
         const container = document.getElementById('form-container');
-        // TODO: Replace with HAPI server URL tomorrow
         const SDC_ENDPOINT = 'http://localhost:8090/fhir';
         const readOnlyAttr = isReadOnly ? 'read-only' : '';
 
@@ -392,17 +451,7 @@
         formFiller.addEventListener('tiro-ready', () => {
           if (initialized) return;  // Prevent loop
           initialized = true;
-
           console.log('Form ready');
-
-          // Update task status to filling if it was requested (not in read-only mode)
-          if (!isReadOnly && task.status === 'requested') {
-            task.status = 'in-progress';
-            setBusinessStatus(task, 'filling');
-            updateTask(task);
-            badge.textContent = 'filling';
-            badge.className = 'badge filling';
-          }
         });
 
         formFiller.addEventListener('tiro-error', (e) => {
@@ -415,9 +464,9 @@
       }
     }
 
-    // Save button - saves response without submitting
-    document.getElementById('save-btn').addEventListener('click', () => {
-      if (!formFiller) return;
+    // Save button - saves response locally and to server
+    document.getElementById('save-btn').addEventListener('click', async () => {
+      if (!formFiller || !task) return;
 
       const response = formFiller.getResponse();
       if (!response) {
@@ -425,17 +474,24 @@
         return;
       }
 
-      response.status = 'in-progress';
-      saveQuestionnaireResponse(task, response);
-      updateTask(task);
-      updateDebugPanels();
-
-      alert('Draft saved');
+      try {
+        response.status = 'in-progress';
+        // Save locally first
+        saveQRLocally(task.id, response);
+        console.log('Saved QR to localStorage');
+        // Then save to server
+        await saveQuestionnaireResponse(task, response);
+        await updateTask(task);
+        await updateDebugPanels();
+        alert('Draft saved');
+      } catch (err) {
+        alert('Failed to save: ' + err.message);
+      }
     });
 
-    // Submit button - saves response and updates status
-    document.getElementById('submit-btn').addEventListener('click', () => {
-      if (!formFiller) return;
+    // Submit button - creates transaction bundle with QR + ValidationTask
+    document.getElementById('submit-btn').addEventListener('click', async () => {
+      if (!formFiller || !task) return;
 
       const response = formFiller.getResponse();
       if (!response) {
@@ -443,32 +499,34 @@
         return;
       }
 
-      response.status = 'completed';
-      saveQuestionnaireResponse(task, response);
+      try {
+        // Save locally before submitting
+        saveQRLocally(task.id, response);
+        console.log('Saved QR to localStorage before submit');
 
-      // Set business status based on previous state
-      const currentStatus = getBusinessStatus(task);
-      if (currentStatus === 'validation-failed') {
-        setBusinessStatus(task, 'amended');
-      } else {
-        setBusinessStatus(task, 'submitted');
+        // Submit transaction bundle (QR + BCRValidationTask)
+        const result = await submitForValidation(task, response, 'final');
+        console.log('Transaction result:', result);
+
+        alert('Submitted for validation!');
+        window.location.href = 'index.html';
+      } catch (err) {
+        alert('Failed to submit: ' + err.message);
       }
-
-      updateTask(task);
-
-      alert('Submitted! (In real app, this would send to BCR)');
-      window.location.href = 'index.html';
     });
 
     // Debug toggle
     let debugVisible = false;
-    document.getElementById('debug-toggle').addEventListener('click', () => {
+    document.getElementById('debug-toggle').addEventListener('click', async () => {
       debugVisible = !debugVisible;
       document.getElementById('debug-container').classList.toggle('visible', debugVisible);
       if (debugVisible) {
-        updateDebugPanels();
+        await updateDebugPanels();
       }
     });
+
+    // Start initialization
+    init();
   </script>
 </body>
 </html>
