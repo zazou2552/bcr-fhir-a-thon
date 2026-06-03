@@ -1,0 +1,66 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "tumor-staging",
+  "url": "http://localhost:4000/Questionnaire/tumor-staging",
+  "version": "1.0.0",
+  "name": "TumorStaging",
+  "title": "Tumor Staging Form",
+  "status": "draft",
+  "date": "2026-06-02",
+  "publisher": "Belgian Cancer Registry",
+  "item": [
+    {
+      "linkId": "tumor-site",
+      "text": "Primary Tumor Site",
+      "type": "coding",
+      "required": false,
+      "answerOption": [
+        { "valueCoding": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "C50", "display": "Breast" } },
+        { "valueCoding": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "C34", "display": "Lung" } },
+        { "valueCoding": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "C18", "display": "Colon" } },
+        { "valueCoding": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "C61", "display": "Prostate" } }
+      ]
+    },
+    {
+      "linkId": "t-stage",
+      "text": "T Stage (Tumor)",
+      "type": "coding",
+      "required": false,
+      "answerOption": [
+        { "valueCoding": { "code": "T0", "display": "T0 - No evidence of primary tumor" } },
+        { "valueCoding": { "code": "T1", "display": "T1 - Tumor ≤ 2cm" } },
+        { "valueCoding": { "code": "T2", "display": "T2 - Tumor > 2cm but ≤ 5cm" } },
+        { "valueCoding": { "code": "T3", "display": "T3 - Tumor > 5cm" } },
+        { "valueCoding": { "code": "T4", "display": "T4 - Tumor of any size with extension" } }
+      ]
+    },
+    {
+      "linkId": "n-stage",
+      "text": "N Stage (Nodes)",
+      "type": "coding",
+      "required": false,
+      "answerOption": [
+        { "valueCoding": { "code": "N0", "display": "N0 - No regional lymph node metastasis" } },
+        { "valueCoding": { "code": "N1", "display": "N1 - Metastasis in 1-3 axillary nodes" } },
+        { "valueCoding": { "code": "N2", "display": "N2 - Metastasis in 4-9 axillary nodes" } },
+        { "valueCoding": { "code": "N3", "display": "N3 - Metastasis in ≥10 axillary nodes" } }
+      ]
+    },
+    {
+      "linkId": "m-stage",
+      "text": "M Stage (Metastasis)",
+      "type": "coding",
+      "required": false,
+      "answerOption": [
+        { "valueCoding": { "code": "M0", "display": "M0 - No distant metastasis" } },
+        { "valueCoding": { "code": "M1", "display": "M1 - Distant metastasis present" } }
+      ]
+    },
+    {
+      "linkId": "diagnosis-date",
+      "text": "Date of Diagnosis",
+      "type": "date",
+      "required": false
+    }
+  ]
+}

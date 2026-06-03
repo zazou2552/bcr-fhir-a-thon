@@ -1,0 +1,13 @@
+{
+  "name": "bcr-questionnaire-registry",
+  "version": "0.1.0",
+  "description": "Mock BCR Questionnaire Registry - hosts FHIR Questionnaires at canonical URLs",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2"
+  }
+}

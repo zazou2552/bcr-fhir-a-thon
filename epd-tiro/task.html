@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EPD-Tiro | Task</title>
+  <link rel="stylesheet" href="https://cdn.tiro.health/sdk/latest/tiro-web-sdk.css">
+  <script src="https://cdn.tiro.health/sdk/latest/tiro-web-sdk.iife.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      background: #f5f5f5;
+      min-height: 100vh;
+    }
+    header {
+      background: #1a73e8;
+      color: white;
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    header a {
+      color: white;
+      text-decoration: none;
+      font-size: 1.5rem;
+    }
+    header h1 { font-size: 1.25rem; font-weight: 500; }
+
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+      font-size: 0.75rem;
+      font-weight: 500;
+      margin-left: 1rem;
+    }
+    .badge.requested { background: rgba(255,255,255,0.2); }
+    .badge.filling { background: #fff3e0; color: #e65100; }
+    .badge.validation-failed { background: #ffebee; color: #c62828; }
+    .badge.submitted { background: #e8f5e9; color: #2e7d32; }
+
+    .main-content {
+      display: flex;
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1.5rem;
+      gap: 1.5rem;
+    }
+
+    .form-panel {
+      flex: 1;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      padding: 1.5rem;
+      min-height: 500px;
+    }
+
+    .issues-panel {
+      width: 350px;
+      background: white;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+      padding: 1.5rem;
+      max-height: calc(100vh - 150px);
+      overflow-y: auto;
+    }
+    .issues-panel.hidden { display: none; }
+    .issues-panel h2 {
+      font-size: 1rem;
+      margin-bottom: 1rem;
+      color: #c62828;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    .issue {
+      padding: 0.75rem;
+      margin-bottom: 0.75rem;
+      border-radius: 0 4px 4px 0;
+    }
+    .issue.error {
+      background: #ffebee;
+      border-left: 3px solid #c62828;
+    }
+    .issue.warning {
+      background: #fff8e1;
+      border-left: 3px solid #f9a825;
+    }
+    .issue.information, .issue.success {
+      background: #e8f5e9;
+      border-left: 3px solid #2e7d32;
+    }
+    .issue .severity {
+      font-size: 0.7rem;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+    .issue.error .severity { color: #c62828; }
+    .issue.warning .severity { color: #f9a825; }
+    .issue.information .severity, .issue.success .severity { color: #2e7d32; }
+
+    .issues-panel.success {
+      border-left: 4px solid #2e7d32;
+    }
+    .issues-panel.success h2 {
+      color: #2e7d32;
+    }
+    .issue .message {
+      font-size: 0.9rem;
+      margin-top: 0.25rem;
+    }
+    .issue .field {
+      font-size: 0.75rem;
+      color: #666;
+      margin-top: 0.25rem;
+    }
+
+    .actions {
+      display: flex;
+      gap: 0.75rem;
+      margin-top: 1.5rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid #eee;
+    }
+    .btn {
+      padding: 0.75rem 1.5rem;
+      border: none;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      font-weight: 500;
+    }
+    .btn-primary {
+      background: #1a73e8;
+      color: white;
+    }
+    .btn-primary:hover { background: #1557b0; }
+    .btn-secondary {
+      background: #e8eaed;
+      color: #333;
+    }
+    .btn-secondary:hover { background: #dadce0; }
+
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 300px;
+      color: #666;
+    }
+
+    tiro-form-filler {
+      display: block;
+    }
+
+    .debug-container {
+      display: none;
+      max-width: 1400px;
+      margin: 1.5rem auto;
+      padding: 0 1.5rem;
+    }
+    .debug-container.visible { display: block; }
+    .debug-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 1rem;
+    }
+    .debug-panel {
+      background: #1e1e1e;
+      border-radius: 8px;
+      padding: 1rem;
+      overflow-x: auto;
+      max-height: 400px;
+      overflow-y: auto;
+    }
+    .debug-panel h3 {
+      color: #9cdcfe;
+      font-size: 0.85rem;
+      margin-bottom: 0.5rem;
+      position: sticky;
+      top: 0;
+      background: #1e1e1e;
+      padding-bottom: 0.5rem;
+    }
+    .debug-panel pre {
+      color: #d4d4d4;
+      font-size: 0.7rem;
+      line-height: 1.4;
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .debug-panel .key { color: #9cdcfe; }
+    .debug-panel .string { color: #ce9178; }
+    .debug-panel .number { color: #b5cea8; }
+    .debug-panel .boolean { color: #569cd6; }
+    .debug-panel .null { color: #569cd6; }
+  </style>
+</head>
+<body>
+  <header>
+    <a href="index.html">←</a>
+    <h1 id="task-title">Task</h1>
+    <span class="badge" id="status-badge"></span>
+    <button id="debug-toggle" style="margin-left: auto; background: rgba(255,255,255,0.2); border: none; color: white; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">Debug</button>
+  </header>
+
+  <div class="main-content">
+    <div class="form-panel">
+      <div id="form-container">
+        <div class="loading">Loading questionnaire...</div>
+      </div>
+      <div class="actions">
+        <button class="btn btn-secondary" id="save-btn">Save Draft</button>
+        <button class="btn btn-primary" id="submit-btn">Submit</button>
+      </div>
+    </div>
+
+    <div class="issues-panel hidden" id="issues-panel">
+      <h2>⚠️ Validation Issues</h2>
+      <div id="issues-list"></div>
+    </div>
+  </div>
+
+  <div id="debug-container" class="debug-container">
+    <div class="debug-grid">
+      <div class="debug-panel">
+        <h3>Task</h3>
+        <pre id="debug-task"></pre>
+      </div>
+      <div class="debug-panel">
+        <h3>QuestionnaireResponse</h3>
+        <pre id="debug-response"></pre>
+      </div>
+      <div class="debug-panel">
+        <h3>OperationOutcome</h3>
+        <pre id="debug-outcome"></pre>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      getTask,
+      updateTask,
+      getBusinessStatus,
+      setBusinessStatus,
+      getQuestionnaireResponse,
+      getOperationOutcome,
+      saveQuestionnaireResponse,
+      search
+    } from './store.js';
+
+    // Syntax highlighting for JSON
+    function syntaxHighlight(obj) {
+      if (!obj) return '<span class="null">null</span>';
+      const json = JSON.stringify(obj, null, 2);
+      return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (match) => {
+        let cls = 'number';
+        if (/^"/.test(match)) {
+          if (/:$/.test(match)) {
+            cls = 'key';
+          } else {
+            cls = 'string';
+          }
+        } else if (/true|false/.test(match)) {
+          cls = 'boolean';
+        } else if (/null/.test(match)) {
+          cls = 'null';
+        }
+        return '<span class="' + cls + '">' + match + '</span>';
+      });
+    }
+
+    function updateDebugPanels() {
+      const currentTask = getTask(taskId);
+      document.getElementById('debug-task').innerHTML = syntaxHighlight(currentTask);
+      document.getElementById('debug-response').innerHTML = syntaxHighlight(getQuestionnaireResponse(currentTask));
+      document.getElementById('debug-outcome').innerHTML = syntaxHighlight(getOperationOutcome(currentTask));
+    }
+
+    // Get task ID and readonly flag from URL
+    const params = new URLSearchParams(window.location.search);
+    const taskId = params.get('id');
+    const isReadOnly = params.get('readonly') === 'true';
+
+    if (!taskId) {
+      alert('No task ID provided');
+      window.location.href = 'index.html';
+    }
+
+    let task = getTask(taskId);
+    let formFiller = null;
+
+    if (!task) {
+      alert('Task not found');
+      window.location.href = 'index.html';
+    }
+
+    // Update header
+    const businessStatus = getBusinessStatus(task);
+    document.getElementById('task-title').textContent = task.description || 'Registry Task';
+    const badge = document.getElementById('status-badge');
+    badge.textContent = businessStatus || task.status;
+    badge.className = `badge ${businessStatus || task.status}`;
+
+    // Show validation outcome panel
+    const operationOutcome = getOperationOutcome(task);
+    const isValidated = businessStatus === 'validated';
+    const isValidationFailed = businessStatus === 'validation-failed';
+
+    if (operationOutcome?.issue?.length && (isValidated || isValidationFailed)) {
+      const issuesPanel = document.getElementById('issues-panel');
+      issuesPanel.classList.remove('hidden');
+
+      // Style panel based on validation result
+      if (isValidated) {
+        issuesPanel.classList.add('success');
+        document.querySelector('#issues-panel h2').textContent = '✓ Validation Successful';
+      }
+
+      const issuesList = document.getElementById('issues-list');
+      issuesList.innerHTML = operationOutcome.issue.map(issue => {
+        const field = issue.expression?.[0]?.match(/linkId='([^']+)'/)?.[1] || '';
+        let severityClass = 'warning';
+        if (issue.severity === 'error') severityClass = 'error';
+        else if (issue.severity === 'information') severityClass = 'information';
+
+        return `
+          <div class="issue ${severityClass}">
+            <div class="severity">${issue.severity}</div>
+            <div class="message">${issue.details?.text || issue.diagnostics || 'Validation message'}</div>
+            ${field ? `<div class="field">Field: ${field}</div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Get questionnaire URL from task input
+    const questionnaireInput = task.input?.find(i =>
+      i.type?.coding?.some(c => c.code === 'questionnaire')
+    );
+    const questionnaireUrl = questionnaireInput?.valueCanonical;
+
+    if (!questionnaireUrl) {
+      document.getElementById('form-container').innerHTML =
+        '<p style="color: red;">No questionnaire found in task input</p>';
+    } else {
+      // Fetch questionnaire and render
+      try {
+        const response = await fetch(questionnaireUrl, {
+          headers: { 'Accept': 'application/json' }
+        });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const questionnaire = await response.json();
+
+        // Get existing response if any
+        const existingResponse = getQuestionnaireResponse(task);
+
+        // Render form
+        const container = document.getElementById('form-container');
+        // TODO: Replace with HAPI server URL tomorrow
+        const SDC_ENDPOINT = 'http://localhost:8090/fhir';
+        const readOnlyAttr = isReadOnly ? 'read-only' : '';
+
+        container.innerHTML = `
+          <tiro-form-filler id="form-filler" sdc-endpoint-address="${SDC_ENDPOINT}" ${readOnlyAttr}>
+            <script type="application/fhir+json" slot="questionnaire">
+              ${JSON.stringify(questionnaire)}
+            <\/script>
+          </tiro-form-filler>
+        `;
+
+        // Hide buttons in read-only mode
+        if (isReadOnly) {
+          document.querySelector('.actions').style.display = 'none';
+        }
+
+        formFiller = document.getElementById('form-filler');
+
+        // Set initial response as property if exists
+        if (existingResponse) {
+          console.log('Setting initialResponse property:', existingResponse);
+          formFiller.initialResponse = existingResponse;
+        }
+
+        // Wait for form to be ready
+        let initialized = false;
+        formFiller.addEventListener('tiro-ready', () => {
+          if (initialized) return;  // Prevent loop
+          initialized = true;
+
+          console.log('Form ready');
+
+          // Update task status to filling if it was requested (not in read-only mode)
+          if (!isReadOnly && task.status === 'requested') {
+            task.status = 'in-progress';
+            setBusinessStatus(task, 'filling');
+            updateTask(task);
+            badge.textContent = 'filling';
+            badge.className = 'badge filling';
+          }
+        });
+
+        formFiller.addEventListener('tiro-error', (e) => {
+          console.error('Form error:', e.detail);
+        });
+
+      } catch (err) {
+        document.getElementById('form-container').innerHTML =
+          `<p style="color: red;">Failed to load questionnaire: ${err.message}</p>`;
+      }
+    }
+
+    // Save button - saves response without submitting
+    document.getElementById('save-btn').addEventListener('click', () => {
+      if (!formFiller) return;
+
+      const response = formFiller.getResponse();
+      if (!response) {
+        alert('No response to save');
+        return;
+      }
+
+      response.status = 'in-progress';
+      saveQuestionnaireResponse(task, response);
+      updateTask(task);
+      updateDebugPanels();
+
+      alert('Draft saved');
+    });
+
+    // Submit button - saves response and updates status
+    document.getElementById('submit-btn').addEventListener('click', () => {
+      if (!formFiller) return;
+
+      const response = formFiller.getResponse();
+      if (!response) {
+        alert('No response to submit');
+        return;
+      }
+
+      response.status = 'completed';
+      saveQuestionnaireResponse(task, response);
+
+      // Set business status based on previous state
+      const currentStatus = getBusinessStatus(task);
+      if (currentStatus === 'validation-failed') {
+        setBusinessStatus(task, 'amended');
+      } else {
+        setBusinessStatus(task, 'submitted');
+      }
+
+      updateTask(task);
+
+      alert('Submitted! (In real app, this would send to BCR)');
+      window.location.href = 'index.html';
+    });
+
+    // Debug toggle
+    let debugVisible = false;
+    document.getElementById('debug-toggle').addEventListener('click', () => {
+      debugVisible = !debugVisible;
+      document.getElementById('debug-container').classList.toggle('visible', debugVisible);
+      if (debugVisible) {
+        updateDebugPanels();
+      }
+    });
+  </script>
+</body>
+</html>

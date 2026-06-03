@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>EPD-Tiro: Task Questionnaire Test</title>
+  <link rel="stylesheet" href="https://cdn.tiro.health/sdk/latest/tiro-web-sdk.css">
+  <script src="https://cdn.tiro.health/sdk/latest/tiro-web-sdk.iife.js"></script>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; }
+    .task-info { background: #f5f5f5; padding: 1rem; border-radius: 8px; margin-bottom: 1rem; }
+    .task-info pre { margin: 0; font-size: 0.85rem; }
+    #form-container { border: 1px solid #ddd; border-radius: 8px; padding: 1rem; min-height: 400px; }
+    .loading { color: #666; font-style: italic; }
+    .error { color: red; }
+  </style>
+</head>
+<body>
+  <h1>EPD-Tiro: Task Questionnaire Renderer</h1>
+
+  <div class="task-info">
+    <h3>Mock Task</h3>
+    <pre id="task-json"></pre>
+  </div>
+
+  <div id="form-container">
+    <p class="loading">Loading questionnaire...</p>
+  </div>
+
+  <script>
+    (async function() {
+    // Mock Task with canonical questionnaire reference
+    const mockTask = {
+      resourceType: "Task",
+      id: "fill-task-001",
+      status: "requested",
+      intent: "order",
+      code: {
+        coding: [{
+          system: "http://bcr.be/fhir/CodeSystem/task-code",
+          code: "fill-questionnaire",
+          display: "Fill Questionnaire"
+        }]
+      },
+      input: [{
+        type: {
+          coding: [{
+            system: "http://bcr.be/fhir/CodeSystem/task-input-type",
+            code: "questionnaire"
+          }]
+        },
+        valueCanonical: "http://localhost:4000/Questionnaire/simple-test"
+      }],
+      requester: {
+        display: "Belgian Cancer Registry"
+      }
+    };
+
+    // Display the task
+    document.getElementById('task-json').textContent = JSON.stringify(mockTask, null, 2);
+
+    // Extract questionnaire canonical from task input
+    const questionnaireInput = mockTask.input.find(i =>
+      i.type?.coding?.some(c => c.code === 'questionnaire')
+    );
+    const questionnaireUrl = questionnaireInput?.valueCanonical;
+
+    if (!questionnaireUrl) {
+      document.getElementById('form-container').innerHTML =
+        '<p class="error">No questionnaire found in task input</p>';
+    } else {
+      // Fetch the questionnaire
+      try {
+        const response = await fetch(questionnaireUrl);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const questionnaire = await response.json();
+
+        console.log('Fetched questionnaire:', questionnaire);
+
+        // Render with tiro-form-filler (inline approach)
+        const container = document.getElementById('form-container');
+        container.innerHTML = `
+          <tiro-form-filler sdc-endpoint-address="https://sdc.tiro.health/fhir/r5">
+            <script type="application/fhir+json" slot="questionnaire">
+              ${JSON.stringify(questionnaire)}
+            <\/script>
+          </tiro-form-filler>
+        `;
+
+        // Listen for events
+        const formFiller = container.querySelector('tiro-form-filler');
+        formFiller.addEventListener('tiro-ready', (e) => {
+          console.log('Form ready:', e.detail);
+        });
+        formFiller.addEventListener('tiro-submit', (e) => {
+          console.log('Form submitted:', e.detail.response);
+          alert('Form submitted! Check console for QuestionnaireResponse.');
+        });
+        formFiller.addEventListener('tiro-error', (e) => {
+          console.error('Form error:', e.detail);
+        });
+
+      } catch (err) {
+        document.getElementById('form-container').innerHTML =
+          `<p class="error">Failed to load questionnaire: ${err.message}</p>`;
+      }
+    }
+    })();
+  </script>
+</body>
+</html>

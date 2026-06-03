@@ -1,0 +1,42 @@
+{
+  "resourceType": "Questionnaire",
+  "id": "simple-test",
+  "url": "http://localhost:4000/Questionnaire/simple-test",
+  "version": "1.0.0",
+  "name": "SimpleTest",
+  "title": "Simple Test Questionnaire",
+  "status": "draft",
+  "date": "2026-06-02",
+  "publisher": "Belgian Cancer Registry",
+  "item": [
+    {
+      "linkId": "patient-name",
+      "text": "Patient Name",
+      "type": "string",
+      "required": false
+    },
+    {
+      "linkId": "birth-date",
+      "text": "Date of Birth",
+      "type": "date",
+      "required": false
+    },
+    {
+      "linkId": "diagnosis",
+      "text": "Diagnosis",
+      "type": "coding",
+      "required": false,
+      "answerOption": [
+        { "valueCoding": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "C50", "display": "Breast cancer" } },
+        { "valueCoding": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "C34", "display": "Lung cancer" } },
+        { "valueCoding": { "system": "http://hl7.org/fhir/sid/icd-10", "code": "C18", "display": "Colon cancer" } }
+      ]
+    },
+    {
+      "linkId": "notes",
+      "text": "Additional Notes",
+      "type": "text",
+      "required": false
+    }
+  ]
+}
