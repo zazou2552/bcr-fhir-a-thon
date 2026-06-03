@@ -1,490 +1,564 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>EPD-Tiro | Task Inbox</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: system-ui, -apple-system, sans-serif;
-      background: #f5f5f5;
-      min-height: 100vh;
-    }
-    header {
-      background: #1a73e8;
-      color: white;
-      padding: 1rem 2rem;
-      display: flex;
-      align-items: center;
-      gap: 1rem;
-    }
-    header h1 { font-size: 1.25rem; font-weight: 500; }
-    .container { max-width: 900px; margin: 0 auto; padding: 1.5rem; }
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>EPD-Tiro | Task Inbox</title>
+        <style>
+            * {
+                box-sizing: border-box;
+                margin: 0;
+                padding: 0;
+            }
+            body {
+                font-family:
+                    system-ui,
+                    -apple-system,
+                    sans-serif;
+                background: #f5f5f5;
+                min-height: 100vh;
+            }
+            header {
+                background: #1a73e8;
+                color: white;
+                padding: 1rem 2rem;
+                display: flex;
+                align-items: center;
+                gap: 1rem;
+            }
+            header h1 {
+                font-size: 1.25rem;
+                font-weight: 500;
+            }
+            .container {
+                max-width: 900px;
+                margin: 0 auto;
+                padding: 1.5rem;
+            }
 
-    .tabs {
-      display: flex;
-      gap: 0.5rem;
-      margin-bottom: 1rem;
-    }
-    .tab {
-      padding: 0.5rem 1rem;
-      background: white;
-      border: 1px solid #ddd;
-      border-radius: 6px;
-      cursor: pointer;
-      font-size: 0.9rem;
-    }
-    .tab.active {
-      background: #1a73e8;
-      color: white;
-      border-color: #1a73e8;
-    }
-    .tab .count {
-      background: rgba(0,0,0,0.1);
-      padding: 0.1rem 0.4rem;
-      border-radius: 10px;
-      font-size: 0.75rem;
-      margin-left: 0.5rem;
-    }
-    .tab.active .count { background: rgba(255,255,255,0.2); }
+            .tabs {
+                display: flex;
+                gap: 0.5rem;
+                margin-bottom: 1rem;
+            }
+            .tab {
+                padding: 0.5rem 1rem;
+                background: white;
+                border: 1px solid #ddd;
+                border-radius: 6px;
+                cursor: pointer;
+                font-size: 0.9rem;
+            }
+            .tab.active {
+                background: #1a73e8;
+                color: white;
+                border-color: #1a73e8;
+            }
+            .tab .count {
+                background: rgba(0, 0, 0, 0.1);
+                padding: 0.1rem 0.4rem;
+                border-radius: 10px;
+                font-size: 0.75rem;
+                margin-left: 0.5rem;
+            }
+            .tab.active .count {
+                background: rgba(255, 255, 255, 0.2);
+            }
 
-    .task-list { display: flex; flex-direction: column; gap: 0.75rem; }
-    .task-card {
-      background: white;
-      border-radius: 8px;
-      padding: 1rem 1.25rem;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.08);
-      cursor: pointer;
-      transition: box-shadow 0.15s;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .task-card:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
-    .task-info h3 { font-size: 1rem; margin-bottom: 0.25rem; }
-    .task-info p { font-size: 0.85rem; color: #666; }
-    .task-meta { text-align: right; }
-    .task-meta .date { font-size: 0.8rem; color: #888; }
+            .task-list {
+                display: flex;
+                flex-direction: column;
+                gap: 0.75rem;
+            }
+            .task-card {
+                background: white;
+                border-radius: 8px;
+                padding: 1rem 1.25rem;
+                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+                cursor: pointer;
+                transition: box-shadow 0.15s;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+            }
+            .task-card:hover {
+                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+            }
+            .task-info h3 {
+                font-size: 1rem;
+                margin-bottom: 0.25rem;
+            }
+            .task-info p {
+                font-size: 0.85rem;
+                color: #666;
+            }
+            .task-meta {
+                text-align: right;
+            }
+            .task-meta .date {
+                font-size: 0.8rem;
+                color: #888;
+            }
 
-    .badge {
-      display: inline-block;
-      padding: 0.2rem 0.5rem;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      font-weight: 500;
-      margin-bottom: 0.25rem;
-    }
-    .badge.requested { background: #e3f2fd; color: #1565c0; }
-    .badge.filling { background: #fff3e0; color: #e65100; }
-    .badge.validation-failed { background: #ffebee; color: #c62828; }
-    .badge.submitted { background: #e3f2fd; color: #1565c0; }
-    .badge.amended { background: #e3f2fd; color: #1565c0; }
-    .badge.completed { background: #e8f5e9; color: #2e7d32; }
-    .badge.validated { background: #e8f5e9; color: #2e7d32; }
+            .badge {
+                display: inline-block;
+                padding: 0.2rem 0.5rem;
+                border-radius: 4px;
+                font-size: 0.75rem;
+                font-weight: 500;
+                margin-bottom: 0.25rem;
+            }
+            .badge.ready {
+                background: #e3f2fd;
+                color: #1565c0;
+            }
+            .badge.awaiting-validation {
+                background: #e3f2fd;
+                color: #1565c0;
+            }
+            .badge.failed {
+                background: #ffebee;
+                color: #c62828;
+            }
+            .badge.completed {
+                background: #e8f5e9;
+                color: #2e7d32;
+            }
+            .badge.in-progress {
+                background: #fff3e0;
+                color: #e65100;
+            }
 
-    .bcr-simulation {
-      margin-top: 2rem;
-      padding: 1rem;
-      background: #fff3e0;
-      border: 2px dashed #ff9800;
-      border-radius: 8px;
-    }
-    .bcr-simulation h3 {
-      margin: 0 0 0.5rem;
-      font-size: 0.85rem;
-      color: #e65100;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .bcr-simulation p {
-      margin: 0 0 1rem;
-      font-size: 0.8rem;
-      color: #666;
-    }
-    .bcr-task-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.5rem;
-      background: white;
-      border-radius: 4px;
-      margin-bottom: 0.5rem;
-    }
-    .bcr-task-row .task-name {
-      font-size: 0.85rem;
-      font-weight: 500;
-    }
-    .bcr-task-row .task-status {
-      font-size: 0.75rem;
-      color: #666;
-    }
-    .bcr-actions {
-      display: flex;
-      gap: 0.5rem;
-    }
-    .bcr-actions button {
-      padding: 0.3rem 0.6rem;
-      border: none;
-      border-radius: 4px;
-      font-size: 0.75rem;
-      cursor: pointer;
-    }
-    .bcr-actions .btn-fail {
-      background: #ffebee;
-      color: #c62828;
-    }
-    .bcr-actions .btn-success {
-      background: #e8f5e9;
-      color: #2e7d32;
-    }
-    .bcr-empty {
-      font-size: 0.8rem;
-      color: #999;
-      font-style: italic;
-    }
+            .spinner {
+                display: inline-block;
+                width: 12px;
+                height: 12px;
+                border: 2px solid #1565c0;
+                border-top-color: transparent;
+                border-radius: 50%;
+                animation: spin 1s linear infinite;
+                margin-right: 0.3rem;
+                vertical-align: middle;
+            }
+            @keyframes spin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
 
-    .empty-state {
-      text-align: center;
-      padding: 3rem;
-      color: #888;
-    }
+            .bcr-simulation {
+                margin-top: 2rem;
+                padding: 1rem;
+                background: #fff3e0;
+                border: 2px dashed #ff9800;
+                border-radius: 8px;
+            }
+            .bcr-simulation h3 {
+                margin: 0 0 0.5rem;
+                font-size: 0.85rem;
+                color: #e65100;
+                display: flex;
+                align-items: center;
+                gap: 0.5rem;
+            }
+            .bcr-simulation p {
+                margin: 0 0 1rem;
+                font-size: 0.8rem;
+                color: #666;
+            }
+            .bcr-task-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                padding: 0.5rem;
+                background: white;
+                border-radius: 4px;
+                margin-bottom: 0.5rem;
+            }
+            .bcr-task-row .task-name {
+                font-size: 0.85rem;
+                font-weight: 500;
+            }
+            .bcr-task-row .task-status {
+                font-size: 0.75rem;
+                color: #666;
+            }
+            .bcr-actions {
+                display: flex;
+                gap: 0.5rem;
+            }
+            .bcr-actions button {
+                padding: 0.3rem 0.6rem;
+                border: none;
+                border-radius: 4px;
+                font-size: 0.75rem;
+                cursor: pointer;
+            }
+            .bcr-actions .btn-fail {
+                background: #ffebee;
+                color: #c62828;
+            }
+            .bcr-actions .btn-success {
+                background: #e8f5e9;
+                color: #2e7d32;
+            }
+            .bcr-empty {
+                font-size: 0.8rem;
+                color: #999;
+                font-style: italic;
+            }
 
-    .debug-panel {
-      display: none;
-      margin-top: 1.5rem;
-      background: #1e1e1e;
-      border-radius: 8px;
-      padding: 1rem;
-      overflow-x: auto;
-    }
-    .debug-panel.visible { display: block; }
-    .debug-panel h3 {
-      color: #9cdcfe;
-      font-size: 0.85rem;
-      margin-bottom: 0.5rem;
-    }
-    .debug-panel pre {
-      color: #d4d4d4;
-      font-size: 0.75rem;
-      line-height: 1.4;
-      margin: 0;
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .debug-panel .key { color: #9cdcfe; }
-    .debug-panel .string { color: #ce9178; }
-    .debug-panel .number { color: #b5cea8; }
-    .debug-panel .boolean { color: #569cd6; }
-    .debug-panel .null { color: #569cd6; }
-  </style>
-</head>
-<body>
-  <header>
-    <h1>EPD-Tiro</h1>
-    <div style="margin-left: auto; display: flex; gap: 0.5rem;">
-      <button id="debug-toggle" style="background: rgba(255,255,255,0.2); border: none; color: white; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">Debug</button>
-      <button id="reset-btn" style="background: #c62828; border: none; color: white; padding: 0.4rem 0.8rem; border-radius: 4px; cursor: pointer; font-size: 0.8rem;">Reset Demo</button>
-    </div>
-  </header>
+            .empty-state {
+                text-align: center;
+                padding: 3rem;
+                color: #888;
+            }
+            .loading-state {
+                text-align: center;
+                padding: 3rem;
+                color: #666;
+            }
 
-  <div class="container">
-    <div class="tabs">
-      <div class="tab active" data-tab="inbox">
-        Inbox <span class="count" id="inbox-count">0</span>
-      </div>
-      <div class="tab" data-tab="history">
-        History <span class="count" id="history-count">0</span>
-      </div>
-    </div>
+            .debug-panel {
+                display: none;
+                margin-top: 1.5rem;
+                background: #1e1e1e;
+                border-radius: 8px;
+                padding: 1rem;
+                overflow-x: auto;
+            }
+            .debug-panel.visible {
+                display: block;
+            }
+            .debug-panel h3 {
+                color: #9cdcfe;
+                font-size: 0.85rem;
+                margin-bottom: 0.5rem;
+            }
+            .debug-panel pre {
+                color: #d4d4d4;
+                font-size: 0.75rem;
+                line-height: 1.4;
+                margin: 0;
+                white-space: pre-wrap;
+                word-break: break-word;
+            }
+            .debug-panel .key {
+                color: #9cdcfe;
+            }
+            .debug-panel .string {
+                color: #ce9178;
+            }
+            .debug-panel .number {
+                color: #b5cea8;
+            }
+            .debug-panel .boolean {
+                color: #569cd6;
+            }
+            .debug-panel .null {
+                color: #569cd6;
+            }
 
-    <div id="inbox" class="task-list"></div>
-    <div id="history" class="task-list" style="display: none;"></div>
+            .server-status {
+                font-size: 0.75rem;
+                padding: 0.25rem 0.5rem;
+                border-radius: 4px;
+                margin-left: 0.5rem;
+            }
+            .server-status.online {
+                background: #e8f5e9;
+                color: #2e7d32;
+            }
+            .server-status.offline {
+                background: #ffebee;
+                color: #c62828;
+            }
+        </style>
+    </head>
+    <body>
+        <header>
+            <h1>EPD-Tiro</h1>
+            <span id="server-status" class="server-status offline"
+                >Offline</span
+            >
+            <div style="margin-left: auto; display: flex; gap: 0.5rem">
+                <button
+                    id="refresh-btn"
+                    style="
+                        background: rgba(255, 255, 255, 0.2);
+                        border: none;
+                        color: white;
+                        padding: 0.4rem 0.8rem;
+                        border-radius: 4px;
+                        cursor: pointer;
+                        font-size: 0.8rem;
+                    "
+                >
+                    ↻ Refresh
+                </button>
+                <button
+                    id="debug-toggle"
+                    style="
+                        background: rgba(255, 255, 255, 0.2);
+                        border: none;
+                        color: white;
+                        padding: 0.4rem 0.8rem;
+                        border-radius: 4px;
+                        cursor: pointer;
+                        font-size: 0.8rem;
+                    "
+                >
+                    Debug
+                </button>
+            </div>
+        </header>
 
-    <div id="bcr-simulation" class="bcr-simulation" style="display: none;">
-      <h3>🏥 BCR Simulation (Testing Only)</h3>
-      <p>Simulate BCR validation responses for pending submissions. This would normally happen on BCR's side.</p>
-      <div id="bcr-pending-list"></div>
-    </div>
+        <div class="container">
+            <div class="tabs">
+                <div class="tab active" data-tab="inbox">
+                    Inbox <span class="count" id="inbox-count">0</span>
+                </div>
+                <div class="tab" data-tab="history">
+                    History <span class="count" id="history-count">0</span>
+                </div>
+            </div>
 
-    <div id="debug-panel" class="debug-panel">
-      <h3>All Resources (localStorage)</h3>
-      <pre id="debug-json"></pre>
-    </div>
-  </div>
+            <div id="inbox" class="task-list">
+                <div class="loading-state">Loading tasks...</div>
+            </div>
+            <div id="history" class="task-list" style="display: none"></div>
 
-  <script type="module">
-    import { getTasks, getBusinessStatus, resetAll, search, getTask, updateTask, setBusinessStatus, save } from './store.js';
+            <div id="debug-panel" class="debug-panel">
+                <h3>Resources on FHIR Server</h3>
+                <pre id="debug-json"></pre>
+            </div>
+        </div>
 
-    // Syntax highlighting for JSON
-    function syntaxHighlight(json) {
-      if (typeof json !== 'string') {
-        json = JSON.stringify(json, null, 2);
-      }
-      return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, (match) => {
-        let cls = 'number';
-        if (/^"/.test(match)) {
-          if (/:$/.test(match)) {
-            cls = 'key';
-          } else {
-            cls = 'string';
-          }
-        } else if (/true|false/.test(match)) {
-          cls = 'boolean';
-        } else if (/null/.test(match)) {
-          cls = 'null';
-        }
-        return '<span class="' + cls + '">' + match + '</span>';
-      });
-    }
+        <script type="module">
+            import {
+                getTasks,
+                getTask,
+                FHIR_SERVER_URL,
+                searchResources,
+                getValidationTasks,
+            } from "./store.js";
 
-    function formatDate(dateString) {
-      if (!dateString) return '';
-      const date = new Date(dateString);
-      return date.toLocaleDateString('en-GB', {
-        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
-      });
-    }
+            // Syntax highlighting for JSON
+            function syntaxHighlight(json) {
+                if (typeof json !== "string") {
+                    json = JSON.stringify(json, null, 2);
+                }
+                return json.replace(
+                    /("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+                    (match) => {
+                        let cls = "number";
+                        if (/^"/.test(match)) {
+                            if (/:$/.test(match)) {
+                                cls = "key";
+                            } else {
+                                cls = "string";
+                            }
+                        } else if (/true|false/.test(match)) {
+                            cls = "boolean";
+                        } else if (/null/.test(match)) {
+                            cls = "null";
+                        }
+                        return '<span class="' + cls + '">' + match + "</span>";
+                    },
+                );
+            }
 
-    function renderTaskCard(task) {
-      const businessStatus = getBusinessStatus(task);
-      const questionnaire = task.input?.find(i =>
-        i.type?.coding?.some(c => c.code === 'questionnaire')
-      );
-      const title = task.description || questionnaire?.valueCanonical?.split('/').pop() || 'Registry Task';
+            function formatDate(dateString) {
+                if (!dateString) return "";
+                const date = new Date(dateString);
+                return date.toLocaleDateString("en-GB", {
+                    day: "numeric",
+                    month: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                });
+            }
 
-      const badgeClass = businessStatus || task.status;
-      const badgeText = businessStatus || task.status;
+            function renderTaskCard(task, displayStatus) {
+                const questionnaire = task.input?.find((i) =>
+                    i.type?.coding?.some((c) => c.code === "questionnaire"),
+                );
+                const title =
+                    task.description ||
+                    questionnaire?.valueCanonical?.split("/").pop() ||
+                    "Registry Task";
 
-      return `
+                const status = displayStatus || task.status;
+                const isValidating = status === "awaiting-validation";
+                const statusLabel = isValidating ? "Validating..." : status;
+                const spinnerHtml = isValidating ? '<span class="spinner"></span>' : '';
+
+                return `
         <div class="task-card" data-task-id="${task.id}">
           <div class="task-info">
-            <span class="badge ${badgeClass}">${badgeText}</span>
+            <span class="badge ${status}">${spinnerHtml}${statusLabel}</span>
             <h3>${title}</h3>
-            <p>From: ${task.requester?.display || 'BCR'}</p>
+            <p>From: ${task.requester?.display || "BCR"} → ${task.owner?.display || "Hospital"}</p>
           </div>
           <div class="task-meta">
             <div class="date">${formatDate(task.meta?.lastUpdated)}</div>
           </div>
         </div>
       `;
-    }
-
-    function render() {
-      const tasks = getTasks();
-
-      // Inbox: needs doctor action (requested, filling, validation-failed)
-      const inboxTasks = tasks.filter(t => {
-        if (t.status === 'requested') return true;
-        if (t.status === 'in-progress') {
-          const bs = getBusinessStatus(t);
-          return ['filling', 'validation-failed'].includes(bs);
-        }
-        return false;
-      }).sort((a, b) =>
-        new Date(b.meta?.lastUpdated || 0) - new Date(a.meta?.lastUpdated || 0)
-      );
-
-      // History: submitted (pending), amended (pending), completed
-      const historyTasks = tasks.filter(t => {
-        if (t.status === 'completed') return true;
-        if (t.status === 'in-progress') {
-          const bs = getBusinessStatus(t);
-          return ['submitted', 'amended'].includes(bs);
-        }
-        return false;
-      }).sort((a, b) =>
-        new Date(b.meta?.lastUpdated || 0) - new Date(a.meta?.lastUpdated || 0)
-      );
-
-      document.getElementById('inbox-count').textContent = inboxTasks.length;
-      document.getElementById('history-count').textContent = historyTasks.length;
-
-      const inboxEl = document.getElementById('inbox');
-      const historyEl = document.getElementById('history');
-
-      inboxEl.innerHTML = inboxTasks.length
-        ? inboxTasks.map(t => renderTaskCard(t)).join('')
-        : '<div class="empty-state">No tasks in inbox</div>';
-
-      historyEl.innerHTML = historyTasks.length
-        ? historyTasks.map(t => renderTaskCard(t)).join('')
-        : '<div class="empty-state">No completed tasks</div>';
-
-      // Render BCR simulation section (only on History tab)
-      const pendingTasks = tasks.filter(t => {
-        const bs = getBusinessStatus(t);
-        return ['submitted', 'amended'].includes(bs);
-      });
-      const isHistoryTab = document.querySelector('.tab[data-tab="history"]').classList.contains('active');
-      renderBcrSimulation(pendingTasks, isHistoryTab);
-
-      // Click handlers for task cards
-      document.querySelectorAll('.task-card').forEach(card => {
-        card.addEventListener('click', (e) => {
-          const taskId = card.dataset.taskId;
-          const task = tasks.find(t => t.id === taskId);
-          const bs = getBusinessStatus(task);
-          // Read-only for history tasks (submitted, amended, completed)
-          const isHistory = task.status === 'completed' || ['submitted', 'amended'].includes(bs);
-          const url = isHistory
-            ? `task.html?id=${taskId}&readonly=true`
-            : `task.html?id=${taskId}`;
-          window.location.href = url;
-        });
-      });
-
-      // BCR mock validation handlers
-      document.querySelectorAll('.bcr-actions button').forEach(btn => {
-        btn.addEventListener('click', (e) => {
-          e.stopPropagation();
-          const action = btn.dataset.action;
-          const taskId = btn.dataset.taskId;
-          mockBcrValidation(taskId, action);
-        });
-      });
-    }
-
-    function renderBcrSimulation(pendingTasks, isHistoryTab) {
-      const section = document.getElementById('bcr-simulation');
-      const container = document.getElementById('bcr-pending-list');
-
-      // Only show on History tab when there are pending tasks
-      if (!isHistoryTab || pendingTasks.length === 0) {
-        section.style.display = 'none';
-        return;
-      }
-
-      section.style.display = 'block';
-      container.innerHTML = pendingTasks.map(task => {
-        const bs = getBusinessStatus(task);
-        return `
-          <div class="bcr-task-row">
-            <div>
-              <div class="task-name">${task.description || task.id}</div>
-              <div class="task-status">Status: ${bs}</div>
-            </div>
-            <div class="bcr-actions">
-              <button class="btn-fail" data-action="fail" data-task-id="${task.id}">✗ Reject</button>
-              <button class="btn-success" data-action="success" data-task-id="${task.id}">✓ Approve</button>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // Mock BCR validation response
-    function mockBcrValidation(taskId, action) {
-      const task = getTask(taskId);
-      if (!task) return;
-
-      if (action === 'success') {
-        // BCR approved - task complete
-        task.status = 'completed';
-        setBusinessStatus(task, 'validated');
-
-        // Create success OperationOutcome
-        const oo = save({
-          resourceType: 'OperationOutcome',
-          issue: [
-            {
-              severity: 'information',
-              code: 'informational',
-              details: { text: 'Registry submission validated successfully by BCR' }
             }
-          ]
-        });
 
-        // Add OO to task output (replace any existing)
-        if (!task.output) task.output = [];
-        // Remove old OOs
-        task.output = task.output.filter(o => !o.type?.coding?.some(c => c.code === 'operation-outcome'));
-        task.output.push({
-          type: { coding: [{ code: 'operation-outcome' }] },
-          valueReference: { reference: `OperationOutcome/${oo.id}` }
-        });
+            let cachedTasks = [];
 
-        updateTask(task);
-        alert('✓ BCR approved the submission');
-      } else if (action === 'fail') {
-        // BCR rejected - add OperationOutcome
-        task.status = 'in-progress';
-        setBusinessStatus(task, 'validation-failed');
+            async function render() {
+                const statusEl = document.getElementById("server-status");
+                const inboxEl = document.getElementById("inbox");
 
-        // Create mock OperationOutcome
-        const oo = save({
-          resourceType: 'OperationOutcome',
-          issue: [
-            {
-              severity: 'error',
-              code: 'business-rule',
-              details: { text: 'Tumor site is required for staging registry' },
-              expression: ["QuestionnaireResponse.item.where(linkId='tumor-site')"]
-            },
-            {
-              severity: 'error',
-              code: 'business-rule',
-              details: { text: 'T-Stage must be specified' },
-              expression: ["QuestionnaireResponse.item.where(linkId='t-stage')"]
+                let tasks = [];
+                try {
+                    tasks = await getTasks();
+                    cachedTasks = tasks;
+                    statusEl.textContent = "Online";
+                    statusEl.className = "server-status online";
+                } catch (err) {
+                    console.error("Failed to fetch tasks:", err);
+                    statusEl.textContent = "Offline";
+                    statusEl.className = "server-status offline";
+                    inboxEl.innerHTML = `<div class="empty-state" style="color: #c62828;">
+          Failed to connect to FHIR server<br>
+          <small style="color: #888;">${FHIR_SERVER_URL}</small>
+        </div>`;
+                    return;
+                }
+
+                // Fetch validation tasks for each registration task to determine display status
+                const taskDisplayStatus = new Map();
+                await Promise.all(tasks.map(async (task) => {
+                    try {
+                        const validationTasks = await getValidationTasks(task.id);
+                        if (validationTasks.length > 0) {
+                            const latestValidation = validationTasks[0];
+                            if (latestValidation.status === "requested" || latestValidation.status === "in-progress") {
+                                taskDisplayStatus.set(task.id, "awaiting-validation");
+                            } else if (latestValidation.status === "failed") {
+                                taskDisplayStatus.set(task.id, "failed");
+                            }
+                        }
+                    } catch (err) {
+                        console.warn(`Failed to fetch validation tasks for ${task.id}:`, err);
+                    }
+                }));
+
+                // Inbox: ready or in-progress (needs action)
+                const inboxTasks = tasks
+                    .filter(
+                        (t) =>
+                            t.status === "ready" ||
+                            t.status === "requested" ||
+                            t.status === "in-progress",
+                    )
+                    .sort(
+                        (a, b) =>
+                            new Date(b.meta?.lastUpdated || 0) -
+                            new Date(a.meta?.lastUpdated || 0),
+                    );
+
+                // History: completed
+                const historyTasks = tasks
+                    .filter((t) => t.status === "completed")
+                    .sort(
+                        (a, b) =>
+                            new Date(b.meta?.lastUpdated || 0) -
+                            new Date(a.meta?.lastUpdated || 0),
+                    );
+
+                document.getElementById("inbox-count").textContent =
+                    inboxTasks.length;
+                document.getElementById("history-count").textContent =
+                    historyTasks.length;
+
+                const historyEl = document.getElementById("history");
+
+                inboxEl.innerHTML = inboxTasks.length
+                    ? inboxTasks.map((t) => renderTaskCard(t, taskDisplayStatus.get(t.id))).join("")
+                    : '<div class="empty-state">No tasks in inbox</div>';
+
+                historyEl.innerHTML = historyTasks.length
+                    ? historyTasks.map((t) => renderTaskCard(t, taskDisplayStatus.get(t.id))).join("")
+                    : '<div class="empty-state">No completed tasks</div>';
+
+                // Click handlers for task cards
+                document.querySelectorAll(".task-card").forEach((card) => {
+                    card.addEventListener("click", (e) => {
+                        const taskId = card.dataset.taskId;
+                        const task = cachedTasks.find((t) => t.id === taskId);
+                        const isHistory = task.status === "completed";
+                        const url = isHistory
+                            ? `task.html?id=${taskId}&readonly=true`
+                            : `task.html?id=${taskId}`;
+                        window.location.href = url;
+                    });
+                });
             }
-          ]
-        });
 
-        // Add OO to task output
-        if (!task.output) task.output = [];
-        task.output.push({
-          type: { coding: [{ code: 'operation-outcome' }] },
-          valueReference: { reference: `OperationOutcome/${oo.id}` }
-        });
+            // Tab switching
+            document.querySelectorAll(".tab").forEach((tab) => {
+                tab.addEventListener("click", async () => {
+                    document
+                        .querySelectorAll(".tab")
+                        .forEach((t) => t.classList.remove("active"));
+                    tab.classList.add("active");
 
-        updateTask(task);
-        alert('⚠️ BCR rejected - validation errors added');
-      }
+                    const tabName = tab.dataset.tab;
+                    document.getElementById("inbox").style.display =
+                        tabName === "inbox" ? "flex" : "none";
+                    document.getElementById("history").style.display =
+                        tabName === "history" ? "flex" : "none";
 
-      render();
-    }
+                    await render();
+                });
+            });
 
-    // Tab switching
-    document.querySelectorAll('.tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
+            // Refresh button
+            document
+                .getElementById("refresh-btn")
+                .addEventListener("click", async () => {
+                    await render();
+                });
 
-        const tabName = tab.dataset.tab;
-        document.getElementById('inbox').style.display = tabName === 'inbox' ? 'flex' : 'none';
-        document.getElementById('history').style.display = tabName === 'history' ? 'flex' : 'none';
+            // Debug toggle
+            let debugVisible = false;
+            document
+                .getElementById("debug-toggle")
+                .addEventListener("click", async () => {
+                    debugVisible = !debugVisible;
+                    const debugPanel = document.getElementById("debug-panel");
+                    debugPanel.classList.toggle("visible", debugVisible);
+                    if (debugVisible) {
+                        document.getElementById("debug-json").textContent =
+                            "Loading...";
+                        try {
+                            const [tasks, qrs, oos] = await Promise.all([
+                                searchResources("Task"),
+                                searchResources("QuestionnaireResponse"),
+                                searchResources("OperationOutcome"),
+                            ]);
+                            const allData = {
+                                FHIR_SERVER: FHIR_SERVER_URL,
+                                Task: tasks,
+                                QuestionnaireResponse: qrs,
+                                OperationOutcome: oos,
+                            };
+                            document.getElementById("debug-json").innerHTML =
+                                syntaxHighlight(allData);
+                        } catch (err) {
+                            document.getElementById("debug-json").textContent =
+                                "Error: " + err.message;
+                        }
+                    }
+                });
 
-        // Re-render to update BCR simulation visibility
-        render();
-      });
-    });
-
-    // Reset button
-    document.getElementById('reset-btn').addEventListener('click', () => {
-      if (confirm('Reset demo? This will clear all data and reload initial state.')) {
-        resetAll();
-        window.location.reload();
-      }
-    });
-
-    // Debug toggle
-    let debugVisible = false;
-    document.getElementById('debug-toggle').addEventListener('click', () => {
-      debugVisible = !debugVisible;
-      const debugPanel = document.getElementById('debug-panel');
-      debugPanel.classList.toggle('visible', debugVisible);
-      if (debugVisible) {
-        const allData = {
-          Task: search('Task'),
-          QuestionnaireResponse: search('QuestionnaireResponse'),
-          OperationOutcome: search('OperationOutcome')
-        };
-        document.getElementById('debug-json').innerHTML = syntaxHighlight(allData);
-      }
-    });
-
-    render();
-  </script>
-</body>
+            // Initial render
+            render();
+        </script>
+    </body>
 </html>

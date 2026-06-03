@@ -1,212 +1,112 @@
-// Mini FHIR server using localStorage
-// Tomorrow: swap this for HAPI server calls
+// FHIR client for EPD-Tiro
+// Uses local proxy server to handle OAuth with Amaron
+
+// ============================================
+// Configuration
+// ============================================
 
 export const BCR_REGISTRY_URL = 'http://localhost:4000';
+export const FHIR_SERVER_URL = '/fhir'; // Local proxy handles OAuth
 
-// Storage keys per resource type
-const STORAGE_KEYS = {
-  Task: 'fhir-Task',
-  QuestionnaireResponse: 'fhir-QuestionnaireResponse',
-  OperationOutcome: 'fhir-OperationOutcome',
-};
+// BCR Task code for registration tasks
+const BCR_TASK_CODE_SYSTEM = 'https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-code';
+const BCR_TASK_CODE = 'register-cancer-case';
 
 // ============================================
-// Initial demo state (used by Reset)
-// ============================================
-const INITIAL_STATE = {
-  Task: [
-    {
-      resourceType: 'Task',
-      id: 'task-001',
-      status: 'requested',
-      intent: 'order',
-      description: 'Tumor Staging Registry',
-      code: {
-        coding: [{ system: 'http://bcr.be/fhir/CodeSystem/task-code', code: 'fill-registry' }]
-      },
-      input: [{
-        type: { coding: [{ code: 'questionnaire' }] },
-        valueCanonical: `${BCR_REGISTRY_URL}/Questionnaire/tumor-staging`
-      }],
-      requester: { display: 'Belgian Cancer Registry' },
-      meta: { lastUpdated: new Date().toISOString() }
-    },
-    {
-      resourceType: 'Task',
-      id: 'task-002',
-      status: 'in-progress',
-      intent: 'order',
-      description: 'Simple Test Registry',
-      businessStatus: {
-        coding: [{ system: 'http://bcr.be/fhir/CodeSystem/registry-task-status', code: 'validation-failed' }]
-      },
-      code: {
-        coding: [{ system: 'http://bcr.be/fhir/CodeSystem/task-code', code: 'fill-registry' }]
-      },
-      input: [{
-        type: { coding: [{ code: 'questionnaire' }] },
-        valueCanonical: `${BCR_REGISTRY_URL}/Questionnaire/simple-test`
-      }],
-      output: [
-        {
-          type: { coding: [{ code: 'questionnaire-response' }] },
-          valueReference: { reference: 'QuestionnaireResponse/qr-002' }
-        },
-        {
-          type: { coding: [{ code: 'operation-outcome' }] },
-          valueReference: { reference: 'OperationOutcome/oo-002' }
-        }
-      ],
-      requester: { display: 'Belgian Cancer Registry' },
-      meta: { lastUpdated: new Date(Date.now() - 3600000).toISOString() }
-    }
-  ],
-  QuestionnaireResponse: [
-    {
-      resourceType: 'QuestionnaireResponse',
-      id: 'qr-002',
-      questionnaire: `${BCR_REGISTRY_URL}/Questionnaire/simple-test`,
-      status: 'in-progress',
-      item: [
-        { linkId: 'patient-name', answer: [{ valueString: 'Jan Janssen' }] },
-        { linkId: 'birth-date', answer: [{ valueDate: '1965-03-15' }] }
-      ],
-      meta: { lastUpdated: new Date(Date.now() - 3600000).toISOString() }
-    }
-  ],
-  OperationOutcome: [
-    {
-      resourceType: 'OperationOutcome',
-      id: 'oo-002',
-      issue: [
-        {
-          severity: 'error',
-          code: 'required',
-          details: { text: 'Diagnosis is required for cancer registry submission' },
-          expression: ['QuestionnaireResponse.item.where(linkId=\'diagnosis\')']
-        },
-        {
-          severity: 'warning',
-          code: 'business-rule',
-          details: { text: 'Patient age at diagnosis should be verified (appears to be 61 years)' },
-          expression: ['QuestionnaireResponse.item.where(linkId=\'birth-date\')']
-        }
-      ],
-      meta: { lastUpdated: new Date(Date.now() - 3600000).toISOString() }
-    }
-  ]
-};
-
-// ============================================
-// Generic FHIR-like operations
+// FHIR Server Operations
 // ============================================
 
-function getStore(resourceType) {
-  const key = STORAGE_KEYS[resourceType];
-  if (!key) throw new Error(`Unknown resource type: ${resourceType}`);
-  const data = localStorage.getItem(key);
-  return data ? JSON.parse(data) : null;
-}
+// Fetch tasks from FHIR server
+export async function fetchTasksFromServer() {
+  const url = `${FHIR_SERVER_URL}/Task?code=${encodeURIComponent(BCR_TASK_CODE_SYSTEM + '|' + BCR_TASK_CODE)}&_sort=-_lastUpdated`;
 
-function setStore(resourceType, resources) {
-  const key = STORAGE_KEYS[resourceType];
-  localStorage.setItem(key, JSON.stringify(resources));
-}
+  const response = await fetch(url, {
+    headers: { 'Accept': 'application/fhir+json' }
+  });
 
-function initStoreIfEmpty(resourceType) {
-  if (getStore(resourceType) === null) {
-    const initial = INITIAL_STATE[resourceType] || [];
-    const map = {};
-    initial.forEach(r => { map[r.id] = r; });
-    setStore(resourceType, map);
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`FHIR server returned ${response.status}: ${text}`);
   }
+
+  const bundle = await response.json();
+  return bundle.entry?.map(e => e.resource) || [];
 }
 
-// Read a resource by ID
-export function read(resourceType, id) {
-  initStoreIfEmpty(resourceType);
-  const store = getStore(resourceType);
-  const resource = store[id];
-  return resource ? JSON.parse(JSON.stringify(resource)) : null;
+// Fetch single resource from server
+export async function fetchResource(resourceType, id) {
+  const url = `${FHIR_SERVER_URL}/${resourceType}/${id}`;
+
+  const response = await fetch(url, {
+    headers: { 'Accept': 'application/fhir+json' }
+  });
+
+  if (!response.ok) {
+    throw new Error(`FHIR server returned ${response.status}`);
+  }
+
+  return await response.json();
 }
 
-// Search all resources of a type
-export function search(resourceType) {
-  initStoreIfEmpty(resourceType);
-  const store = getStore(resourceType);
-  return Object.values(store).map(r => JSON.parse(JSON.stringify(r)));
-}
-
-// Create or update a resource
-export function save(resource) {
+// Save resource to server
+export async function saveToServer(resource) {
   const resourceType = resource.resourceType;
-  if (!resourceType) throw new Error('Resource must have resourceType');
+  const id = resource.id;
 
-  initStoreIfEmpty(resourceType);
-  const store = getStore(resourceType);
+  const url = id
+    ? `${FHIR_SERVER_URL}/${resourceType}/${id}`
+    : `${FHIR_SERVER_URL}/${resourceType}`;
 
-  // Generate ID if not present (like a FHIR server would)
-  if (!resource.id) {
-    resource.id = `${resourceType.toLowerCase()}-${Date.now()}`;
+  const method = id ? 'PUT' : 'POST';
+
+  const response = await fetch(url, {
+    method,
+    headers: {
+      'Accept': 'application/fhir+json',
+      'Content-Type': 'application/fhir+json'
+    },
+    body: JSON.stringify(resource)
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`FHIR server returned ${response.status}: ${text}`);
   }
 
-  // Update meta.lastUpdated and versionId
-  resource.meta = {
-    ...resource.meta,
-    lastUpdated: new Date().toISOString(),
-    versionId: String((parseInt(resource.meta?.versionId || '0') + 1))
-  };
-
-  // Store a copy to avoid reference issues
-  store[resource.id] = JSON.parse(JSON.stringify(resource));
-  setStore(resourceType, store);
-
-  return resource;
+  return await response.json();
 }
 
-// Delete a resource
-export function remove(resourceType, id) {
-  initStoreIfEmpty(resourceType);
-  const store = getStore(resourceType);
-  delete store[id];
-  setStore(resourceType, store);
-}
+// Search resources from server
+export async function searchResources(resourceType, params = {}) {
+  const searchParams = new URLSearchParams(params);
+  const url = `${FHIR_SERVER_URL}/${resourceType}?${searchParams}`;
 
-// Reset all stores to initial state
-export function resetAll() {
-  // Clear all stores
-  Object.keys(STORAGE_KEYS).forEach(resourceType => {
-    localStorage.removeItem(STORAGE_KEYS[resourceType]);
+  const response = await fetch(url, {
+    headers: { 'Accept': 'application/fhir+json' }
   });
 
-  // Reinitialize with initial state
-  Object.keys(INITIAL_STATE).forEach(resourceType => {
-    const initial = INITIAL_STATE[resourceType] || [];
-    const map = {};
-    initial.forEach(r => {
-      // Clone and update timestamps
-      const clone = JSON.parse(JSON.stringify(r));
-      clone.meta = { ...clone.meta, lastUpdated: new Date().toISOString() };
-      map[clone.id] = clone;
-    });
-    setStore(resourceType, map);
-  });
+  if (!response.ok) {
+    throw new Error(`FHIR server returned ${response.status}`);
+  }
+
+  const bundle = await response.json();
+  return bundle.entry?.map(e => e.resource) || [];
 }
 
 // ============================================
-// Task-specific helpers
+// Public API - Task helpers
 // ============================================
 
-export function getTasks() {
-  return search('Task');
+export async function getTasks() {
+  return await fetchTasksFromServer();
 }
 
-export function getTask(id) {
-  return read('Task', id);
+export async function getTask(id) {
+  return await fetchResource('Task', id);
 }
 
-export function updateTask(task) {
-  return save(task);
+export async function updateTask(task) {
+  return await saveToServer(task);
 }
 
 export function getBusinessStatus(task) {
@@ -224,25 +124,22 @@ export function setBusinessStatus(task, code) {
 }
 
 // ============================================
-// QuestionnaireResponse helpers
+// Public API - QuestionnaireResponse helpers
 // ============================================
 
-// Get QR from task output reference
-export function getQuestionnaireResponse(task) {
+export async function getQuestionnaireResponse(task) {
   const qrOutput = task?.output?.find(o =>
     o.type?.coding?.some(c => c.code === 'questionnaire-response')
   );
   if (!qrOutput?.valueReference?.reference) return null;
 
-  // Parse reference: "QuestionnaireResponse/qr-001" → "qr-001"
   const ref = qrOutput.valueReference.reference;
   const id = ref.includes('/') ? ref.split('/')[1] : ref.replace('#', '');
 
-  return read('QuestionnaireResponse', id);
+  return await fetchResource('QuestionnaireResponse', id);
 }
 
-// Save QR and link to task
-export function saveQuestionnaireResponse(task, questionnaireResponse) {
+export async function saveQuestionnaireResponse(task, questionnaireResponse) {
   // Clean up SDK artifacts
   delete questionnaireResponse.contained;
 
@@ -252,8 +149,8 @@ export function saveQuestionnaireResponse(task, questionnaireResponse) {
     questionnaireResponse.questionnaire = qInput.valueCanonical;
   }
 
-  // Save QR
-  const savedQr = save(questionnaireResponse);
+  // Save QR to server
+  const savedQr = await saveToServer(questionnaireResponse);
 
   // Update task output reference
   if (!task.output) task.output = [];
@@ -277,11 +174,10 @@ export function saveQuestionnaireResponse(task, questionnaireResponse) {
 }
 
 // ============================================
-// OperationOutcome helpers
+// Public API - OperationOutcome helpers
 // ============================================
 
-export function getOperationOutcome(task) {
-  // Find all OO outputs, return the last one (most recent)
+export async function getOperationOutcome(task) {
   const ooOutputs = task?.output?.filter(o =>
     o.type?.coding?.some(c => c.code === 'operation-outcome')
   ) || [];
@@ -293,12 +189,204 @@ export function getOperationOutcome(task) {
   if (!ref) return null;
 
   const id = ref.includes('/') ? ref.split('/')[1] : ref.replace('#', '');
-  return read('OperationOutcome', id);
+  return await fetchResource('OperationOutcome', id);
 }
 
 // ============================================
-// Legacy alias for clearTasks
+// Submission - BCR Validation Task workflow
 // ============================================
-export function clearTasks() {
-  resetAll();
+
+const BCR_TASK_IO_SYSTEM = 'https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-task-io';
+const BCR_SUBMISSION_INTENT_SYSTEM = 'https://www.ehealth.fgov.be/standards/fhir/registries/bcr/CodeSystem/bcr-submission-intent';
+
+/**
+ * Submit a QuestionnaireResponse for validation.
+ * Creates a transaction bundle with:
+ * - QuestionnaireResponse (POST)
+ * - BCRValidationTask (POST) with partOf → registration task
+ *
+ * @param {Object} registrationTask - The BCRRegistrationTask
+ * @param {Object} questionnaireResponse - The completed form
+ * @param {string} intent - 'partial' or 'final'
+ * @returns {Object} The transaction response bundle
+ */
+export async function submitForValidation(registrationTask, questionnaireResponse, intent = 'final') {
+  // Clean up SDK artifacts
+  delete questionnaireResponse.contained;
+
+  // Fix questionnaire reference if needed
+  const qInput = registrationTask.input?.find(i => i.type?.coding?.some(c => c.code === 'questionnaire'));
+  if (qInput?.valueCanonical && (!questionnaireResponse.questionnaire || questionnaireResponse.questionnaire === '#questionnaire')) {
+    questionnaireResponse.questionnaire = qInput.valueCanonical;
+  }
+
+  // Ensure QR status is completed
+  questionnaireResponse.status = 'completed';
+
+  // Generate UUIDs for bundle references
+  const qrUuid = `urn:uuid:qr-${Date.now()}`;
+  const taskUuid = `urn:uuid:validation-task-${Date.now()}`;
+
+  // Build the validation task - copy required refs from registration task
+  const validationTask = {
+    resourceType: 'Task',
+    meta: {
+      profile: ['https://www.ehealth.fgov.be/standards/fhir/registries/bcr/StructureDefinition/bcr-validation-task']
+    },
+    status: 'requested',
+    intent: 'order',
+    code: {
+      coding: [{
+        system: BCR_TASK_CODE_SYSTEM,
+        code: 'validate-submission'
+      }]
+    },
+    partOf: [{
+      reference: `Task/${registrationTask.id}`
+    }],
+    focus: {
+      reference: qrUuid
+    },
+    // Required fields from registration task
+    for: registrationTask.for,
+    requester: registrationTask.requester,
+    owner: registrationTask.owner,
+    input: [
+      {
+        type: {
+          coding: [{
+            system: BCR_TASK_IO_SYSTEM,
+            code: 'questionnaire-response'
+          }]
+        },
+        valueReference: {
+          reference: qrUuid
+        }
+      },
+      {
+        type: {
+          coding: [{
+            system: BCR_TASK_IO_SYSTEM,
+            code: 'submission-intent'
+          }]
+        },
+        valueCodeableConcept: {
+          coding: [{
+            system: BCR_SUBMISSION_INTENT_SYSTEM,
+            code: intent
+          }]
+        }
+      }
+    ]
+  };
+
+  // Build the transaction bundle
+  const bundle = {
+    resourceType: 'Bundle',
+    type: 'transaction',
+    entry: [
+      {
+        fullUrl: qrUuid,
+        resource: questionnaireResponse,
+        request: {
+          method: 'POST',
+          url: 'QuestionnaireResponse'
+        }
+      },
+      {
+        fullUrl: taskUuid,
+        resource: validationTask,
+        request: {
+          method: 'POST',
+          url: 'Task'
+        }
+      }
+    ]
+  };
+
+  // POST the transaction bundle
+  const response = await fetch(FHIR_SERVER_URL, {
+    method: 'POST',
+    headers: {
+      'Accept': 'application/fhir+json',
+      'Content-Type': 'application/fhir+json'
+    },
+    body: JSON.stringify(bundle)
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(`Transaction failed: ${response.status}: ${text}`);
+  }
+
+  return await response.json();
 }
+
+/**
+ * Get validation tasks for a registration task
+ */
+export async function getValidationTasks(registrationTaskId) {
+  const url = `${FHIR_SERVER_URL}/Task?part-of=Task/${registrationTaskId}&_sort=-_lastUpdated`;
+
+  try {
+    const response = await fetch(url, {
+      headers: { 'Accept': 'application/fhir+json' }
+    });
+
+    if (!response.ok) {
+      console.warn(`getValidationTasks failed: ${response.status} - part-of search may not be supported`);
+      return [];
+    }
+
+    const bundle = await response.json();
+    return bundle.entry?.map(e => e.resource) || [];
+  } catch (err) {
+    console.warn('getValidationTasks error:', err.message);
+    return [];
+  }
+}
+
+/**
+ * Get the latest validation result (OperationOutcome) for a registration task
+ */
+export async function getLatestValidationResult(registrationTaskId) {
+  const validationTasks = await getValidationTasks(registrationTaskId);
+  if (validationTasks.length === 0) return null;
+
+  // Get the most recent validation task
+  const latestTask = validationTasks[0];
+
+  // Find OperationOutcome in output (BCR uses 'validation-outcome' code)
+  const ooOutput = latestTask.output?.find(o =>
+    o.type?.coding?.some(c => c.code === 'validation-outcome')
+  );
+
+  if (!ooOutput?.valueReference?.reference) {
+    return { task: latestTask, outcome: null };
+  }
+
+  const ref = ooOutput.valueReference.reference;
+  const id = ref.includes('/') ? ref.split('/')[1] : ref.replace('#', '');
+
+  try {
+    const outcome = await fetchResource('OperationOutcome', id);
+    return { task: latestTask, outcome };
+  } catch (err) {
+    console.warn('Failed to fetch OperationOutcome:', err.message);
+    return { task: latestTask, outcome: null };
+  }
+}
+
+// ============================================
+// General helpers
+// ============================================
+
+export async function save(resource) {
+  return await saveToServer(resource);
+}
+
+export function resetAll() {
+  console.log('Reset - refresh to fetch from server');
+}
+
+export const clearTasks = resetAll;
